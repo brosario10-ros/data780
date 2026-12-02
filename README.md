@@ -4,6 +4,7 @@
 > DATA 780 – Machine Learning | Final Project 
 > 
 > December 2026
+> [Jupyter Notebook](https://github.com/brosario10-ros/data780/blob/FinalProject/Brosario_Final_Project.ipynb)
 
 
 ```python

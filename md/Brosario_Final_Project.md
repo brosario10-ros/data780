@@ -5,18 +5,6 @@
 > 
 > December 2026
 
-# Abstract
-
-> Steel plate fault detection is an important quality-control process in the steel manufacturing industry. The Steel Plates Faults dataset contains seven defect classes Bumps, Dirtiness, K-Scratch, Other Faults, Pastry, Stains, and Z-Scratch across imbalanced class distributions, making minority-class detection difficult. This study benchmarks Gaussian Naive Bayes, Decision Tree, Logistic Regression, Random Forest, and XG Boost using accuracy, precision, recall, F1-score, and confusion matrices to identify an effective fault-classification model. XG Boost achieved the highest overall accuracy at 80.21% (macro F1: 0.81), outperforming Logistic Regression, while per-class F1-scores varied substantially between frequent and rare defect categories. These results quantify how class imbalance affects multi-class defect prediction and guide model selection for automated steel quality control.
->
-# Introduction
-> Class imbalance is a common challenge in multi-class classification because models tend to favor majority classes, often reducing performance for minority classes. As a result, overall accuracy alone may not provide a complete picture of model effectiveness.
-> 
-> This project evaluates five machine learning algorithms, **Gaussian Naive Bayes, Decision Tree, Logistic Regression, Random Forest, and XG Boost**, using the **Steel Plates Faults** dataset. The dataset contains seven defect classes: **Bumps, Dirtiness, K-Scratch, Other Faults, Pastry, Stains, and Z-Scratch**. Model performance is evaluated using accuracy, precision, recall, F1-score, and confusion matrices to compare classification effectiveness across all fault categories.
->
-> Class-level performance is also examined to identify strengths and weaknesses for each defect type, particularly minority classes that are more difficult to detect. By comparing both overall and class-specific metrics, this study determines which machine learning model provides the best balance of **accuracy, precision, recall, and F1-score** for steel plate fault classification and identifies opportunities for future performance improvements.
-
-
 
 ```python
 # Filtering errors
@@ -104,17 +92,9 @@ from ucimlrepo import fetch_ucirepo
   
 # fetch dataset 
 steel_plates_faults = fetch_ucirepo(id=198) 
-print(steel_plates_faults.type)
 ```
 
-    None
-
-
-> # Dataset Description and Exploratory Analysis
-> #### 2.1 Dataset Structure
-> The Steel Plates Faults dataset with a shape (1941, 34) and consists of 1,941observations collected from stainless steel plates inspected during an industrial production process.  Each observation contains 27 predictor features and corresponds to one of seven exclusive target classes representing different types of defects.
-
-## Class-Distribution
+> ##### Table 1: Target Class Distribution 
 
 
 ```python
@@ -213,21 +193,7 @@ display(df_data)
 </div>
 
 
-> #### 2.2 Exploratory Analysis:
-> The correlation heatmap shows that most features have weak or moderate relationships, while only a few features are strongly related. The distribution plots show that many features have uneven values and different ranges. The target classes are also unbalanced, with Other_Faults having many more samples than Dirtiness and Stains. Overall, the analysis helps explain the data and supports the need for data preparation before building classification models.
-
-
-```python
-df_steel_plates_faults.hist(figsize=(14, 8))
-plt.tight_layout()
-plt.show()
-```
-
-
-    
-![png](output_11_0.png)
-    
-
+> ##### Graph 1: Correlation Heatmap
 
 
 ```python
@@ -241,25 +207,23 @@ plt.show()
 
 
     
-![png](output_12_0.png)
+![png](output_8_0.png)
     
 
 
-> ### 3 Methodology
->
-> #### 3.1 Data Preparation
-> Prior to model training, exploratory data analysis will be performed to assess feature distributions, class balance, and data quality issues such as missing values or anomalies.
-> 1.	**Target Variable Transformation:** Seven separate binary indicator columns will be consolidated into a single multi-class label comprising seven distinct classes.
-> 2.	**Target and Features Separation:** The processed dataset will be separated into a feature matrix (X) containing predictor variables and a target vector (y) holding the multi-class label.
-> 3.    **Train-Test Split:** The data will be divided into an 80% training set and a 20% test set, a fixed random seed will be used for reproducibility, and stratified sampling will be considered to preserve class proportions across the seven classes.
->  ### 3.2 Candidate Models
-> Five supervised classification algorithms will be trained on the 80% training set and evaluated on the 20% test set to identify the best-performing model across the seven target classes:
-> 1.	Gaussian Naive Bayes (GaussianNB): Provides a fast probabilistic baseline assuming conditional independence and continuous features.  The likelihood of the features is assumed to be Gaussian:
-> 2.	Decision Tree Classifier: Offers an interpretable non-linear model that splits features into hierarchical decision rules.
-> 3.	Logistic Regression Classifier: Serves as a linear multi-class baseline to benchmark how well linear boundaries separate the seven classes.
-> 4.	Random Forest Classifier: Builds an ensemble of decision trees to reduce overfitting and capture non-linear feature interactions.
-> 5.	XGBoost Classifier: Applies gradient-boosted trees for strong performance on structured or tabular multi-class data.
+##### Graph 2: Feature Distribution Plots
 
+
+```python
+df_steel_plates_faults.hist(figsize=(14, 8))
+plt.tight_layout()
+plt.show()
+```
+
+
+    
+![png](output_10_0.png)
+    
 
 
 
@@ -298,12 +262,14 @@ X_test_scaled = scaler.transform(X_test)
 
 
 ```python
+# Compute and return overall classification accuracy from ground-truth and predicted labels
 def getAccuracyScore(ytest,y_pred):
     return accuracy_score(y_test, y_pred)
 ```
 
 
 ```python
+# Generate and display a classification report for a given model.
 def getClassificationReport(y_test,y_pred,model_name):
     print(f"\n{model_name} Classification Report:")
     print(classification_report(y_test,y_pred,target_names=label_encoder.classes_,zero_division=0))
@@ -311,6 +277,7 @@ def getClassificationReport(y_test,y_pred,model_name):
 
 
 ```python
+# Generate and return a classification report use in the dashboard 
 def getClassificationReportDashboard(y_test,y_pred):
     report = classification_report(
         y_test,
@@ -325,6 +292,7 @@ def getClassificationReportDashboard(y_test,y_pred):
 
 
 ```python
+# Return Actual vs Predicted
 def getComparisson(y_test,y_pred):
     # Actual vs Predicted
     actual_counts = pd.Series(y_test).value_counts().sort_index()
@@ -338,15 +306,7 @@ def getComparisson(y_test,y_pred):
     return comparison_df
 ```
 
-
-```python
-def getROC_Data(y_test):
-    # ROC Data
-    return label_binarize(
-        y_test,
-        classes=np.arange(len(label_encoder.classes_)) 
-)
-```
+### result-dashboard-function
 
 
 ```python
@@ -498,11 +458,13 @@ def getResultDashboard(model,importance_df,y_score,X,y_test,y_pred,model_name):
 
 
 ```python
+# Print Accuracy and Classification Report
 def getResultReport(y_test,y_pred,model_name):
     print(f"\n{model_name} Accuracy: {getAccuracyScore(y_test,y_pred)}")
     getClassificationReport(y_test,y_pred,model_name)
-    # getConfussionMatrix(y_test,y_pred,model_name)
 ```
+
+### Train Gaussian Naive Bayes Classifier 
 
 
 ```python
@@ -535,16 +497,16 @@ def getGaussianNBClassifier(X_train, X_test, y_train, y_test):
 
 ```python
 # Initializyng model name use in the reports
-model_name="GaussianNB Classifier"
+model_name="Gaussian Naive Bayes Classifier"
 nb_model,nb_importance_df,nb_y_score,nb_y_pred  = getGaussianNBClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
 # Print Reports
 getResultReport(y_test,nb_y_pred,model_name)
 ```
 
     
-    GaussianNB Classifier Accuracy: 0.6169665809768637
+    Gaussian Naive Bayes Classifier Accuracy: 0.6169665809768637
     
-    GaussianNB Classifier Classification Report:
+    Gaussian Naive Bayes Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.43      0.69      0.53        72
@@ -561,6 +523,8 @@ getResultReport(y_test,nb_y_pred,model_name)
     
 
 
+### Dashboard of Gaussian Naive Bayes Classifier 
+
 
 ```python
 # Print dashboard
@@ -569,23 +533,21 @@ getResultDashboard(nb_model,nb_importance_df,nb_y_score,X,y_test,nb_y_pred,model
 
 
     
-![png](output_26_0.png)
+![png](output_25_0.png)
     
 
 
-## GaussianNB Classifier:
-### Analysis: 
-- #### Formulas:
-
-  - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
-  - $Precision:\; \frac{TP}{TP + FP}\;$
-  - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$
-  - $Specificity (TNR):\; \frac{TN}{TN + FP}\;$
-  - $F1 Score:\; \frac{2 x Precision x Recall}{Precision + Recall}\;$
-  - $False Positive Rate (FPR):\; \frac{FP}{FP + TN}\;$
+> ### Analysis: Gaussian Naive Bayes Classifier:
+> - #### Formulas:  
+>  - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
+>  - $Precision:\; \frac{TP}{TP + FP}\;$
+>  - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$
+>  - $Specificity (TNR):\; \frac{TN}{TN + FP}\;$
+>  - $F1 Score:\; \frac{2 x Precision x Recall}{Precision + Recall}\;$
+>  - $False Positive Rate (FPR):\; \frac{FP}{FP + TN}\;$
 
 
-- #### Table:  Confusion Matrix Analysis:
+- #### Table: Confusion Matrix Analysis:
 
 |Class                     |True Positive (TP)|False Positive (FP) |False Negative (FN)|True Negative (TN)  |Accuracy               |Precision |Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
 | :---                     | :---             | :---               | :---              | :---              | :---                  | :---     | :---                     |:---             | :---     | :---                    | 
@@ -601,6 +563,8 @@ getResultDashboard(nb_model,nb_importance_df,nb_y_score,X,y_test,nb_y_pred,model
 >
 > However, the model struggles with Bumps, Dirtiness, Other_Faults, and Pastry, which have lower precision, recall, and F1-scores. Dirtiness shows the weakest performance, while Other_Faults has many missed predictions due to its low recall. Overall, the model works best for clearly distinct fault types and has difficulty classifying faults with similar characteristics.
 
+
+### Train Decision Tree Classifier 
 
 
 ```python
@@ -637,6 +601,8 @@ model_name="Decision Tree Classifier"
 dt_model,dt_importance_df,dt_y_score,dt_y_pred = getDecisionTreeClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
 ```
 
+### Dashboard of Decision Tree Classifier 
+
 
 ```python
 # Print Reports
@@ -671,14 +637,12 @@ getResultDashboard(dt_model,dt_importance_df,dt_y_score,X,y_test,dt_y_pred,model
 
 
     
-![png](output_31_0.png)
+![png](output_32_0.png)
     
 
 
-## Decision Tree Classifier:
-### Analysis: 
+### Analysis: Decision Tree Classifier: 
 - #### Formulas:
-
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
   - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$
@@ -700,6 +664,8 @@ getResultDashboard(dt_model,dt_importance_df,dt_y_score,X,y_test,dt_y_pred,model
 |<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span>|37	              |7	               |4	               |341	               |97.17%|84.09% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |97.99%	       |82.35% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>	|2.59%                    |
 
 > Based on the confusion matrix results for the Steel Plates Faults dataset, both the Decision Tree and Gaussian Naive Bayes models performed well for K_Scratch, Stains, and Z_Scratch, with F1-scores above 80%. However, the Gaussian Naive Bayes model gave more balanced results across all fault classes. The Decision Tree model performed better for some faults but did not correctly identify any Dirtiness or Pastry cases. Overall, Gaussian Naive Bayes was more reliable because it was able to detect all fault types.
+
+### Train Logistic Regression Classifier 
 
 
 ```python
@@ -740,6 +706,12 @@ def getLogisticRegressionPreds(X_train, X_test, y_train, y_test):
 model_name="Logistic Regression Classifier"
 # Get Predictions 
 lr_model,lr_importance_df,lr_y_score,lr_y_pred = getLogisticRegressionPreds(X_train_scaled, X_test_scaled,y_train, y_test)
+```
+
+### Dashboard of Logistic Regression Classifier 
+
+
+```python
 # Print Reports
 getResultReport(y_test,lr_y_pred,model_name)
 ```
@@ -772,14 +744,12 @@ getResultDashboard(lr_model,lr_importance_df,lr_y_score,X,y_test,lr_y_pred,model
 
 
     
-![png](output_35_0.png)
+![png](output_39_0.png)
     
 
 
-## Logistic Regression Classifier:
-### Analysis: 
+### Analysis: Logistic Regression Classifier: 
 - #### Formulas:
-
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
   - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$
@@ -807,6 +777,8 @@ getResultDashboard(lr_model,lr_importance_df,lr_y_score,X,y_test,lr_y_pred,model
 >
 > Overall, Logistic Regression was the best-performing model of the three, providing the most balanced and reliable results across all fault types in the dataset.
 
+
+### Train Random Forest Classifier 
 
 
 ```python
@@ -856,6 +828,12 @@ def getRandomForestClassifier(X_train, X_test, y_train, y_test):
 # Initializyng model name use in the reports
 model_name="Random Forest Classifier"
 rf_model,rf_importance_df,rf_y_score,rf_y_pred = getRandomForestClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
+```
+
+### Dashboard of Random Forest Classifier 
+
+
+```python
 # Print Reports
 getResultReport(y_test,rf_y_pred,model_name)
 ```
@@ -888,14 +866,12 @@ getResultDashboard(rf_model,rf_importance_df,rf_y_score,X,y_test,rf_y_pred,model
 
 
     
-![png](output_39_0.png)
+![png](output_46_0.png)
     
 
 
-## Random Forest Classifier:
-### Analysis: 
+### Analysis: Random Forest Classifier:
 - #### Formulas:
-
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
   - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$
@@ -925,6 +901,8 @@ getResultDashboard(rf_model,rf_importance_df,rf_y_score,X,y_test,rf_y_pred,model
 >
 > Overall, Logistic Regression and Random Forest were the strongest models. Logistic Regression provided the most balanced results across all fault classes, while Random Forest achieved the highest scores for some classes but struggled with Pastry. Gaussian Naive Bayes performed moderately well, and Decision Tree was the weakest because it failed to identify Dirtiness and Pastry.
 
+
+### Train XGBoost Classifier 
 
 
 ```python
@@ -976,40 +954,30 @@ def getXGBClassifier(X_train, X_test, y_train, y_test):
 
 ```python
 # Initializyng model name use in the reports
-model_name="XG Boost Classifier"
+model_name="XGBoost Classifier"
 xgb_model,xgb_importance_df,xgb_y_score,xg_y_pred  = getXGBClassifier(X_train, X_test, y_train, y_test)
+# print(xgb_y_score)
 
-print(f"Checking type: {type(xgb_model).__name__=='XGBClassifier'}")
 
-# xgb_importance_df.head(2)
-
-print(xgb_y_score)
-
-# Print Reports
-getResultReport(y_test,xg_y_pred,model_name)
 ```
 
     [0]	validation_0-mlogloss:1.59239	validation_1-mlogloss:1.56143
     [100]	validation_0-mlogloss:0.26345	validation_1-mlogloss:0.50711
     [156]	validation_0-mlogloss:0.16500	validation_1-mlogloss:0.48156
-    Checking type: True
-    [[6.4189070e-01 1.1959973e-03 5.0949496e-03 ... 6.9453861e-03
-      1.2954589e-03 5.4649203e-03]
-     [8.7255919e-03 9.8634651e-04 2.5882728e-03 ... 5.6955717e-03
-      4.3505162e-04 2.6888035e-03]
-     [2.4509278e-01 3.4050604e-03 8.5847648e-03 ... 8.1475891e-02
-      2.0931475e-03 6.2308013e-03]
-     ...
-     [9.3117665e-04 1.5004327e-04 9.9341714e-01 ... 2.7951848e-04
-      1.3997246e-04 1.0112773e-03]
-     [1.5847818e-03 1.7663500e-04 9.8902857e-01 ... 4.5840151e-04
-      2.1220572e-04 1.0001821e-03]
-     [2.6467575e-02 1.6510040e-02 1.4514072e-02 ... 3.8063273e-01
-      3.0076336e-03 5.2375846e-02]]
+
+
+### Dashboard of XGBoost Classifier 
+
+
+```python
+# Print Reports
+getResultReport(y_test,xg_y_pred,model_name)
+```
+
     
-    XG Boost Classifier Accuracy: 0.8020565552699229
+    XGBoost Classifier Accuracy: 0.8020565552699229
     
-    XG Boost Classifier Classification Report:
+    XGBoost Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.64      0.68      0.66        72
@@ -1028,11 +996,6 @@ getResultReport(y_test,xg_y_pred,model_name)
 
 
 ```python
-# plot_xgb_results(xgb_model)
-```
-
-
-```python
 # Generate Dashboard
 getResultDashboard(xgb_model,xgb_importance_df,xgb_y_score,X_train,y_test,xg_y_pred,model_name)
 ```
@@ -1043,14 +1006,12 @@ getResultDashboard(xgb_model,xgb_importance_df,xgb_y_score,X_train,y_test,xg_y_p
 
 
     
-![png](output_44_1.png)
+![png](output_53_1.png)
     
 
 
-## XGB Classifier:
-### Analysis: 
+### Analysis: XGBoost Classifier:
 - #### Formulas:
-
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
   - $Recall (Sensitivity / TPR):\; \frac{TP}{TP + FN}\;$

@@ -4,6 +4,8 @@
 > DATA 780 – Machine Learning | Final Project 
 > 
 > December 2026
+>
+> Final Project: [Jupyter Notebook](https://github.com/brosario10-ros/data780/blob/FinalProject/Brosario_Final_Project.ipynb)
 
 
 ```python
@@ -33,7 +35,6 @@ from IPython.display import display
 
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, LabelEncoder
-# from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.exceptions import ConvergenceWarning
 
@@ -52,6 +53,7 @@ from xgboost import XGBClassifier
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
 from sklearn.model_selection import learning_curve, StratifiedKFold
+from sklearn.model_selection import StratifiedKFold, cross_val_score
 
 # Logistic Regression
 from sklearn.linear_model import LogisticRegression
@@ -77,14 +79,9 @@ pd.set_option("display.width", 140)
 IMPORTANCE_FEATURES = 15
 ```
 
+### Legend:
+> To summarize per-class Precision, Recall & F1 Score performance across defect categories, classes are grouped into three tiers: <span style="background-color: #ffcccc; color: #990000; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Low</span> (below 50%), <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> (50% to less than 80%), and <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> (80% or higher).
 
-```python
-# Markdown Legend
-# Low: < 50% <span style="background-color: #ffcccc; color: #990000; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Low</span>'
-# Medium: >50% && < 80% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>'
-# High > 80%: <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>'
-
-```
 
 
 ```python
@@ -226,12 +223,16 @@ plt.show()
     
 
 
+### Target-and-Features-Separation
+
 
 ```python
 # data (as pandas dataframes) 
 X = steel_plates_faults.data.features 
 y = steel_plates_faults.data.targets 
 ```
+
+### Target-Variable-Transformation
 
 
 ```python
@@ -242,7 +243,12 @@ y = y.idxmax(axis=1)
 
 label_encoder = LabelEncoder()
 y_encoded = label_encoder.fit_transform(y)
+```
 
+### Train-Test-Split
+
+
+```python
 # Train/Test Split
 X_train, X_test, y_train, y_test = train_test_split(
     X,
@@ -407,13 +413,12 @@ def getResultDashboard(model,importance_df,y_score,X,y_test,y_pred,model_name):
             results = model.evals_result()
             epochs = len(results['validation_0']['mlogloss'])
             x_axis = range(0, epochs)
-            # plt.figure(figsize=(8, 5))
             ax6.plot(x_axis, results['validation_0']['mlogloss'], label='Train')
             ax6.plot(x_axis, results['validation_1']['mlogloss'], label='Validation')
             ax6.axvline(model.best_iteration, color='red', linestyle='--', label='Best Iteration')
             ax6.set_xlabel('Boosting Rounds')
             ax6.set_ylabel('Log Loss')
-            ax6.set_title('XGBoost Overfitting Monitor')
+            # ax6.set_title('XGBoost Overfitting Monitor')
         else:    
             # Learning Curve
             cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
@@ -436,7 +441,7 @@ def getResultDashboard(model,importance_df,y_score,X,y_test,y_pred,model_name):
             ax6.plot(train_sizes, val_loss, 'o-', label='Cross-Validation Loss')
             ax6.set_xlabel('Training Set Size')
             ax6.set_ylabel('Log Loss')
-            ax6.set_title('Learning Curve')
+        ax6.set_title('Train vs. Validation Learning Curve (Log Loss)')
         ax6.legend()
         ax6.grid(True)
     except Exception as e:
@@ -469,8 +474,13 @@ def getResultReport(y_test,y_pred,model_name):
 
 ```python
 # GaussianNB Classifier
-def getGaussianNBClassifier(X_train, X_test, y_train, y_test):
-   
+def train_and_evaluate_gnb(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series
+):
+ 
     # Gaussian Naive Bayes
     nb_model = GaussianNB()
     nb_model.fit(X_train, y_train)
@@ -498,7 +508,7 @@ def getGaussianNBClassifier(X_train, X_test, y_train, y_test):
 ```python
 # Initializyng model name use in the reports
 model_name="Gaussian Naive Bayes Classifier"
-nb_model,nb_importance_df,nb_y_score,nb_y_pred  = getGaussianNBClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
+nb_model,nb_importance_df,nb_y_score,nb_y_pred  = train_and_evaluate_gnb(X_train_scaled, X_test_scaled, y_train, y_test)
 # Print Reports
 getResultReport(y_test,nb_y_pred,model_name)
 ```
@@ -533,11 +543,11 @@ getResultDashboard(nb_model,nb_importance_df,nb_y_score,X,y_test,nb_y_pred,model
 
 
     
-![png](output_25_0.png)
+![png](output_29_0.png)
     
 
 
-> ### Analysis: Gaussian Naive Bayes Classifier:
+> ### Analysis: Gaussian Naive Bayes Classifier
 > - #### Formulas:  
 >  - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
 >  - $Precision:\; \frac{TP}{TP + FP}\;$
@@ -569,7 +579,12 @@ getResultDashboard(nb_model,nb_importance_df,nb_y_score,X,y_test,nb_y_pred,model
 
 ```python
 # Decision Tree Classifier
-def getDecisionTreeClassifier(X_train, X_test, y_train, y_test):
+def train_and_evaluate_dt(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series
+):
 
     dt_model = DecisionTreeClassifier(max_depth=4, random_state=RANDOM_STATE)
     dt_model.fit(X_train, y_train)
@@ -598,7 +613,7 @@ def getDecisionTreeClassifier(X_train, X_test, y_train, y_test):
 # Initializyng model name use in the reports
 model_name="Decision Tree Classifier"
 # Training & Predict Model
-dt_model,dt_importance_df,dt_y_score,dt_y_pred = getDecisionTreeClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
+dt_model,dt_importance_df,dt_y_score,dt_y_pred = train_and_evaluate_dt(X_train_scaled, X_test_scaled, y_train, y_test)
 ```
 
 ### Dashboard of Decision Tree Classifier 
@@ -637,11 +652,11 @@ getResultDashboard(dt_model,dt_importance_df,dt_y_score,X,y_test,dt_y_pred,model
 
 
     
-![png](output_32_0.png)
+![png](output_36_0.png)
     
 
 
-### Analysis: Decision Tree Classifier: 
+### Analysis: Decision Tree Classifier
 - #### Formulas:
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
@@ -670,7 +685,12 @@ getResultDashboard(dt_model,dt_importance_df,dt_y_score,X,y_test,dt_y_pred,model
 
 ```python
 # Logistic Regression Classifier
-def getLogisticRegressionPreds(X_train, X_test, y_train, y_test):
+def train_and_evaluate_lr(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series
+):
     # Logistic Regression Pipeline
     pipeline = Pipeline([
         ('scaler', StandardScaler()),
@@ -705,7 +725,7 @@ def getLogisticRegressionPreds(X_train, X_test, y_train, y_test):
 ```python
 model_name="Logistic Regression Classifier"
 # Get Predictions 
-lr_model,lr_importance_df,lr_y_score,lr_y_pred = getLogisticRegressionPreds(X_train_scaled, X_test_scaled,y_train, y_test)
+lr_model,lr_importance_df,lr_y_score,lr_y_pred = train_and_evaluate_lr(X_train_scaled, X_test_scaled,y_train, y_test)
 ```
 
 ### Dashboard of Logistic Regression Classifier 
@@ -744,11 +764,11 @@ getResultDashboard(lr_model,lr_importance_df,lr_y_score,X,y_test,lr_y_pred,model
 
 
     
-![png](output_39_0.png)
+![png](output_43_0.png)
     
 
 
-### Analysis: Logistic Regression Classifier: 
+### Analysis: Logistic Regression Classifier
 - #### Formulas:
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
@@ -783,8 +803,12 @@ getResultDashboard(lr_model,lr_importance_df,lr_y_score,X,y_test,lr_y_pred,model
 
 ```python
 # RandomForest Classifier
-def getRandomForestClassifier(X_train, X_test, y_train, y_test):
-
+def train_and_evaluate_rf(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series
+):
     # Random Forest
     rf_model = RandomForestClassifier(
         n_estimators=300,
@@ -796,7 +820,7 @@ def getRandomForestClassifier(X_train, X_test, y_train, y_test):
         max_leaf_nodes = 25,
         min_impurity_decrease = 0.005,
         random_state=RANDOM_STATE,
-        n_jobs=-2,
+        n_jobs=1,
         verbose=0
         )
 
@@ -827,7 +851,7 @@ def getRandomForestClassifier(X_train, X_test, y_train, y_test):
 ```python
 # Initializyng model name use in the reports
 model_name="Random Forest Classifier"
-rf_model,rf_importance_df,rf_y_score,rf_y_pred = getRandomForestClassifier(X_train_scaled, X_test_scaled, y_train, y_test)
+rf_model,rf_importance_df,rf_y_score,rf_y_pred = train_and_evaluate_rf(X_train_scaled, X_test_scaled, y_train, y_test)
 ```
 
 ### Dashboard of Random Forest Classifier 
@@ -866,11 +890,11 @@ getResultDashboard(rf_model,rf_importance_df,rf_y_score,X,y_test,rf_y_pred,model
 
 
     
-![png](output_46_0.png)
+![png](output_50_0.png)
     
 
 
-### Analysis: Random Forest Classifier:
+### Analysis: Random Forest Classifier
 - #### Formulas:
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
@@ -907,110 +931,126 @@ getResultDashboard(rf_model,rf_importance_df,rf_y_score,X,y_test,rf_y_pred,model
 
 ```python
 # XGBClassifier
-def getXGBClassifier(X_train, X_test, y_train, y_test):
+def train_and_evaluate_xgb(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series,
+    num_classes: int = 7
+):
+    # Cross-validate on X_train
+    cv_model = XGBClassifier(
+        n_estimators=500,
+        learning_rate=0.05,
+        max_depth=5,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        reg_alpha=0.1,
+        reg_lambda=1.0,
+        gamma=0.1,
+        num_class=num_classes,
+        eval_metric="mlogloss",
+        random_state=RANDOM_STATE
+    )
+    
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    scores = cross_val_score(cv_model, X_train, y_train, cv=skf, scoring='roc_auc_ovr')
+    print(f"Train CV Mean ROC-AUC (OvR): {scores.mean():.4f}")
 
-    xgb = XGBClassifier(
-        n_estimators=2000,          # Set high; early stopping will find the optimal count
-        learning_rate=0.05,         # Lower learning rate works best with early stopping
-        max_depth=5,                # Controls tree complexity (3 to 8 is typical)
-        subsample=0.8,              # Row subsampling to prevent overfitting
-        colsample_bytree=0.8,       # Feature subsampling per tree
-        reg_alpha=0.1,              # L1 regularization (Lasso) - drives weak feature weights to 0
-        reg_lambda=1.0,             # L2 regularization (Ridge) - smooths leaf weights
-        gamma=0.1,                  # Minimum loss reduction required to make a split
-        # min_child_weight=1,       # Minimum sum of instance weight needed in a child
-        num_class=7,                # Replace with your number of classes
-        eval_metric="mlogloss",     # Metric to monitor ('auc', 'mlogloss', 'error', etc.)
-        early_stopping_rounds=5,    # Stop if validation metric doesn't improve for 50 rounds
-        # booster='gbtree',
+    # Create a validation split from X_train for early stopping
+    X_tr, X_val, y_tr, y_val = train_test_split(
+        X_train, y_train, test_size=0.15, stratify=y_train, random_state=RANDOM_STATE
+    )
+
+    final_model = XGBClassifier(
+        n_estimators=3000,
+        learning_rate=0.05,
+        max_depth=5,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        reg_alpha=0.1,
+        reg_lambda=1.0,
+        gamma=0.1,
+        num_class=num_classes,
+        eval_metric="mlogloss",
+        early_stopping_rounds=5,
         random_state=RANDOM_STATE
     )
 
-    xgb.fit(
-        X_train, y_train,
-        eval_set=[(X_train, y_train), (X_test, y_test)],
-        verbose=100                  # Print metrics every 50 rounds (use False to silence)
-        )
-    
-    # Calculate prediction probabilistic 
-    y_score = xgb.predict_proba(X_test)
-
-     # Calculate permutation importance on the test set
-    result = permutation_importance(
-        xgb, X_test, y_test, n_repeats=10, random_state=RANDOM_STATE, scoring="accuracy"
+    final_model.fit(
+        X_tr, y_tr,
+        eval_set=[(X_train, y_train),(X_val, y_val)],
+        verbose=False
     )
 
+    # Extract feature importances safely
     importance_df = pd.DataFrame({
         'Feature': X.columns,
-        'Importance': result.importances_mean
-    }).sort_values(
-        by='Importance',
-        ascending=False
-    ).head(IMPORTANCE_FEATURES)
-    
-    return xgb,importance_df,y_score,xgb.predict(X_test)
+        'Importance': final_model.feature_importances_
+    }).sort_values(by='Importance', ascending=False).head(IMPORTANCE_FEATURES)
+
+    # Predict on unseen X_test
+    y_score = final_model.predict_proba(X_test)
+    y_pred = final_model.predict(X_test)
+
+    return final_model, importance_df, y_score, y_pred
 ```
 
 
 ```python
 # Initializyng model name use in the reports
-model_name="XGBoost Classifier"
-xgb_model,xgb_importance_df,xgb_y_score,xg_y_pred  = getXGBClassifier(X_train, X_test, y_train, y_test)
-# print(xgb_y_score)
-
-
+model_name="Cross-Validation XGBoost Classifier"
+cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train_scaled, X_test_scaled,y_train, y_test)
 ```
 
-    [0]	validation_0-mlogloss:1.59239	validation_1-mlogloss:1.56143
-    [100]	validation_0-mlogloss:0.26345	validation_1-mlogloss:0.50711
-    [156]	validation_0-mlogloss:0.16500	validation_1-mlogloss:0.48156
+    Train CV Mean ROC-AUC (OvR): 0.9636
+
+
+
+```python
+# Print Reports
+getResultReport(y_test,cv_xg_y_pred,model_name)
+```
+
+    
+    Cross-Validation XGBoost Classifier Accuracy: 0.781491002570694
+    
+    Cross-Validation XGBoost Classifier Classification Report:
+                  precision    recall  f1-score   support
+    
+           Bumps       0.62      0.67      0.64        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.94      0.95        83
+    Other_Faults       0.74      0.75      0.75       143
+          Pastry       0.60      0.52      0.56        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.93      0.95        41
+    
+        accuracy                           0.78       389
+       macro avg       0.78      0.78      0.78       389
+    weighted avg       0.78      0.78      0.78       389
+    
 
 
 ### Dashboard of XGBoost Classifier 
 
 
 ```python
-# Print Reports
-getResultReport(y_test,xg_y_pred,model_name)
-```
-
-    
-    XGBoost Classifier Accuracy: 0.8020565552699229
-    
-    XGBoost Classifier Classification Report:
-                  precision    recall  f1-score   support
-    
-           Bumps       0.64      0.68      0.66        72
-       Dirtiness       0.75      0.75      0.75         8
-       K_Scratch       0.95      0.95      0.95        83
-    Other_Faults       0.76      0.76      0.76       143
-          Pastry       0.67      0.62      0.64        29
-          Stains       1.00      0.92      0.96        13
-       Z_Scratch       1.00      0.95      0.97        41
-    
-        accuracy                           0.80       389
-       macro avg       0.82      0.81      0.81       389
-    weighted avg       0.80      0.80      0.80       389
-    
-
-
-
-```python
 # Generate Dashboard
-getResultDashboard(xgb_model,xgb_importance_df,xgb_y_score,X_train,y_test,xg_y_pred,model_name)
+getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
 ```
 
-    Best iteration: 151
-    Best validation score: 0.4813
+    Best iteration: 165
+    Best validation score: 0.4319
 
 
 
     
-![png](output_53_1.png)
+![png](output_57_1.png)
     
 
 
-### Analysis: XGBoost Classifier:
+### Analysis: XGBoost Classifier
 - #### Formulas:
   - $Accuracy:\; \frac{TP + TN}{TP + TN + FP + FN}\;$
   - $Precision:\; \frac{TP}{TP + FP}\;$
@@ -1024,13 +1064,13 @@ getResultDashboard(xgb_model,xgb_importance_df,xgb_y_score,X_train,y_test,xg_y_p
 
 |Class                     |True Positive (TP)|False Positive (FP) |False Negative (FN)|True Negative (TN)  |Accuracy               |Precision |Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score|False Positive Rate (FPR)|
 | :---                     | :---             | :---               | :---              | :---              | :---                  | :---     | :---                     |:---                | :---    | :---                   | 
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> |49	              |27	               |23	               |290                |87.15%	               |64.47% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|68.06% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|91.48%	          |66.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|8.52%                   |
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span>  |6	              |2                   |2	               |379                |98.97%	               |75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |99.48%	          |75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|0.52%                   |
-|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span>  |79	              |4	               |4	               |302                |97.94%                 |95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |98.69%	          |95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|1.31%                   |
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span>     |109               |35                  |34	               |211                |82.26%	               |75.69% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |76.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|85.77%	          |75.96% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|14.23%                  |
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> |18       |9      |11	     |351     |94.86%	|66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|62.07% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|97.50%	|64.29% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|2.50%  |
-|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span>|12	              |0	               |1	               |376                | 99.74%                |100.00%	<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |100.00%	          |96.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|0.00%                   |
-|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> |39	              |0	               |2	               |348                | 99.49%                |100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|100.00%	          |97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|0.00%                   |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> |48	              |29	               |24	               |288                |86.38%	               |62.34% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|90.85%	          |64.43% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|9.15%                   |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span>  |6	              |3                   |2	               |378                |98.71%	               |66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |99.21%	          |70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|0.79%                   |
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span>  |78	              |4	               |5	               |302                |97.69%                 |95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |93.98% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |98.69%	          |94.55% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|1.31%                   |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span>     |107               |37                  |36	               |209                |81.23%	               |74.31% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> |74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|84.96%	          |74.56% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|15.04%                  |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> |15       |10      |14	     |350     |93.83%	|60.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|51.72% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|97.22%	|55.56% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>|2.78%  |
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span>|12	              |1	               |1	               |375                | 99.49%                |92.31%	<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |99.73%	          |92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|0.27%                   |
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> |38	              |1	               |3	               |347                | 98.97%                |97.44% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> |92.68% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|99.71%	          |95.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>|0.29%                   |
 
 
 > Based on the confusion matrix results for the Steel Plates Faults dataset, the XGBoost (XGB) Classifier was the best-performing model overall. It achieved the highest F1-scores for K_Scratch (95.18%), Stains (96.00%), Z_Scratch (97.50%), Dirtiness (75.00%), Other_Faults (75.96%), Pastry (64.29%), and Bumps (66.22%).

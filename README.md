@@ -5,7 +5,7 @@
 > 
 > December 2026
 >
-> Final Project: [Jupyter Notebook](https://github.com/brosario10-ros/data780/blob/FinalProject/Brosario_Final_Project.ipynb)
+> Final Project: [Jupyter Notebook](https://github.com/brosario10-ros/data780/blob/FinalProject/Brosario_Final_Project.ipynb](https://github.com/brosario10-ros/data780/blob/main/Brosario_Final_Project.ipynb)
 
 
 ```python

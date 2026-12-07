@@ -258,7 +258,7 @@ y_encoded = label_encoder.fit_transform(y)
 X_train, X_test, y_train, y_test = train_test_split(
     X,
     y_encoded,
-    test_size=0.20,
+    test_size=0.2,
     random_state=RANDOM_STATE
 )
 ```
@@ -282,7 +282,7 @@ def getAccuracyScore(ytest,y_pred):
 ```python
 # Generate and display a classification report for a given model.
 def getClassificationReport(y_test,y_pred,model_name):
-    print(f"\n{model_name} Classification Report:")
+    # print(f"\n{model_name} Classification Report:")
     print(classification_report(y_test,y_pred,target_names=label_encoder.classes_,zero_division=0))
 ```
 
@@ -403,9 +403,6 @@ def getResultDashboard(model,importance_df,y_score,X,y_test,y_pred,model_name):
     except Exception as e:
         # Catches any other unexpected error and stores its details in 'e'
         print(f"ax5: Unexpected error: {e}")
-    # finally:
-        # ALWAYS runs, whether an error occurred or not (ideal for cleanup)
-        # print("ax5: Execution complete.")
     
     # Learning Curve
     ax6 = fig.add_subplot(gs[1, 2])
@@ -453,8 +450,7 @@ def getResultDashboard(model,importance_df,y_score,X,y_test,y_pred,model_name):
         # Catches any other unexpected error and stores its details in 'e'
         print(f"ax6: Unexpected error: {e}")
         return
-        # Overall Title
-    
+  
     accuracy = np.mean(y_test == y_pred)
     fig.suptitle(
         f"Steel Plates Fault Detection - {model_name} Dashboard\n"
@@ -620,8 +616,6 @@ getResultReport(y_test,nb_y_pred,model_name)
 
     
     Gaussian Naive Bayes Classifier Accuracy: 0.6169665809768637
-    
-    Gaussian Naive Bayes Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.43      0.69      0.53        72
@@ -727,8 +721,6 @@ getResultReport(y_test,dt_y_pred,model_name)
 
     
     Decision Tree Classifier Accuracy: 0.6503856041131105
-    
-    Decision Tree Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.44      0.71      0.54        72
@@ -751,7 +743,7 @@ getResultReport(y_test,dt_y_pred,model_name)
 build_cm_table(y_test, dt_y_pred,model_name)
 ```
 
-    /tmp/ipykernel_166755/1835125841.py:4: RuntimeWarning: invalid value encountered in scalar divide
+    /tmp/ipykernel_3649/1835125841.py:4: RuntimeWarning: invalid value encountered in scalar divide
       return divident / divisor
 
 
@@ -841,8 +833,6 @@ getResultReport(y_test,lr_y_pred,model_name)
 
     
     Logistic Regression Classifier Accuracy: 0.7506426735218509
-    
-    Logistic Regression Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.62      0.61      0.62        72
@@ -964,8 +954,6 @@ getResultReport(y_test,rf_y_pred,model_name)
 
     
     Random Forest Classifier Accuracy: 0.7455012853470437
-    
-    Random Forest Classifier Classification Report:
                   precision    recall  f1-score   support
     
            Bumps       0.62      0.58      0.60        72
@@ -1034,20 +1022,21 @@ def train_and_evaluate_xgb(
     y_train: pd.Series,
     y_test: pd.Series,
     top_features: int,
-    num_classes: int = 7
+    learning_rate: float,
+    cv_n_splits=5
 ):
     # Cross-validate on X_train
     cv_model = XGBClassifier(
-        n_estimators=500,
-        learning_rate=0.05,
-        max_depth=5,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        reg_alpha=0.1,
-        reg_lambda=1.0,
-        gamma=0.1,
-        num_class=num_classes,
-        eval_metric="mlogloss",
+        n_estimators=300,                # Set high; early stopping will find the optimal count
+        learning_rate=learning_rate,     # Lower learning rate works best with early stopping - 0.05,
+        max_depth=5,                     # Controls tree complexity (3 to 8 is typical)
+        subsample=0.8,                   # Row subsampling to prevent overfitting
+        colsample_bytree=0.8,            # Feature subsampling per tree
+        reg_alpha=0.1,                   # L1 regularization (Lasso) - drives weak feature weights to 0
+        reg_lambda=1.0,                  # L2 regularization (Ridge) - smooths leaf weights
+        gamma=0.1,                       # Minimum loss reduction required to make a split
+        num_class=7,                     # Replace with your number of classes
+        eval_metric="mlogloss",          # Metric to monitor ('auc', 'mlogloss', 'error', etc.)
         random_state=RANDOM_STATE
     )
 
@@ -1065,25 +1054,26 @@ def train_and_evaluate_xgb(
     X_train_top, X_test_top = X_train[top_var], X_test[top_var]
 
     
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-    scores = cross_val_score(cv_model, X_train_top, y_train, cv=skf, scoring='roc_auc_ovr')
+    skf = StratifiedKFold(n_splits=cv_n_splits, shuffle=True, random_state=RANDOM_STATE)
+    # scores = cross_val_score(cv_model, X_train_top, y_train, cv=skf, scoring='roc_auc_ovr')
+    scores = cross_val_score(cv_model, X_train_top, y_train, cv=skf, scoring='roc_auc_ovo')
     print(f"Train CV Mean ROC-AUC (OvR): {scores.mean():.4f}")
 
     X_tr, X_val, y_tr, y_val = train_test_split(
         X_train_top, y_train, test_size=0.15, stratify=y_train, random_state=RANDOM_STATE
     )
     final_model = XGBClassifier(
-        n_estimators=3000,
-        learning_rate=0.05,
-        max_depth=5,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        reg_alpha=0.1,
-        reg_lambda=1.0,
-        gamma=0.1,
-        num_class=num_classes,
-        eval_metric="mlogloss",
-        early_stopping_rounds=40,
+        n_estimators=4000,                           # Set high; early stopping will find the optimal count
+        learning_rate=learning_rate,                 # Lower learning rate works best with early stopping - 0.05,
+        max_depth=5,                                 # Controls tree complexity (3 to 8 is typical)
+        subsample=0.8,                               # Row subsampling to prevent overfitting
+        colsample_bytree=0.8,                        # Feature subsampling per tree
+        reg_alpha=0.1,                               # L1 regularization (Lasso) - drives weak feature weights to 0
+        reg_lambda=1.0,                              # L2 regularization (Ridge) - smooths leaf weights
+        gamma=0.1,                                   # Minimum loss reduction required to make a split
+        num_class=7,                                 # Replace with your number of classes
+        eval_metric="mlogloss",                      # Metric to monitor ('auc', 'mlogloss', 'error', etc.)
+        early_stopping_rounds=50,                    # Stop if validation metric doesn't improve for 50 rounds
         random_state=RANDOM_STATE
     )
 
@@ -1111,38 +1101,39 @@ def train_and_evaluate_xgb(
 
 ```python
 # Initialize Multiples top_features:
-# arr_top_features = [15,17,20,23,25,X.columns.size]
-arr_top_features = [20,21,22,23,24,25,26,27]
+arr_top_features = [X.columns.size]
+for i in range(1,8):
+    arr_top_features.append(X.columns.size-i)
+arr_learning_rate = [0.05]
 ```
 
 
 ```python
 # Train and evaluate using different amounts of top features
-for top_features in reversed(arr_top_features):
-    # Initializyng model name use in the reports
-    model_name=f"Cross-Validation-XGBoost-Classifier-with-{top_features}-top-features"
-    # Build markdown out-put
-    md_tr_output = f"""#### Train-and-Evaluate-{model_name}"""
-    display(Markdown(md_tr_output))
-    cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train, X_test,y_train, y_test, top_features)
-    # Print Reports
-    getResultReport(y_test,cv_xg_y_pred,model_name)
-    # Build Confussion Matrix Analysis Table
-    build_cm_table(y_test, cv_xg_y_pred,model_name)
-    # Generate Dashboard
-    getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
+for top_features in arr_top_features:
+    for learning_rate in reversed(arr_learning_rate):
+        # Initializyng model name use in the reports
+        model_name=f"Cross-Validation-XGBoost-Classifier-with-{top_features}-top-features-at-learning_rate-{learning_rate}"
+        # Build markdown out-put
+        md_tr_output = f"""#### Train-and-Evaluate-{model_name}"""
+        display(Markdown(md_tr_output))
+        cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train, X_test,y_train, y_test, top_features,learning_rate)
+        # Print Reports
+        getResultReport(y_test,cv_xg_y_pred,model_name)
+        # Build Confussion Matrix Analysis Table
+        build_cm_table(y_test, cv_xg_y_pred,model_name)
+        # Generate Dashboard
+        # getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
     
 ```
 
 
-#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-27-top-features
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-27-top-features-at-learning_rate-0.05
 
 
-    Train CV Mean ROC-AUC (OvR): 0.9636
+    Train CV Mean ROC-AUC (OvR): 0.9700
     
-    Cross-Validation-XGBoost-Classifier-with-27-top-features Accuracy: 0.7866323907455013
-    
-    Cross-Validation-XGBoost-Classifier-with-27-top-features Classification Report:
+    Cross-Validation-XGBoost-Classifier-with-27-top-features-at-learning_rate-0.05 Accuracy: 0.7866323907455013
                   precision    recall  f1-score   support
     
            Bumps       0.62      0.67      0.64        72
@@ -1160,7 +1151,7 @@ for top_features in reversed(arr_top_features):
 
 
 
-#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-27-top-features
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-27-top-features-at-learning_rate-0.05
 |Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
 | :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
 |<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 48| 288| 29| 24| 86.38% | 62.34% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 64.43% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
@@ -1172,93 +1163,792 @@ for top_features in reversed(arr_top_features):
 |<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 38| 347| 1| 3| 98.97% | 97.44% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.68% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 95.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
 
 
-    Best iteration: 234
-    Best validation score: 0.4245
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05
 
 
-
+    Train CV Mean ROC-AUC (OvR): 0.9701
     
-![png](output_68_4.png)
-    
-
-
-
-#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features
-
-
-    Train CV Mean ROC-AUC (OvR): 0.9642
-    
-    Cross-Validation-XGBoost-Classifier-with-26-top-features Accuracy: 0.7994858611825193
-    
-    Cross-Validation-XGBoost-Classifier-with-26-top-features Classification Report:
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05 Accuracy: 0.7789203084832905
                   precision    recall  f1-score   support
     
-           Bumps       0.65      0.68      0.67        72
-       Dirtiness       0.86      0.75      0.80         8
-       K_Scratch       0.95      0.95      0.95        83
-    Other_Faults       0.76      0.76      0.76       143
-          Pastry       0.66      0.66      0.66        29
+           Bumps       0.62      0.61      0.62        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.94      0.95        83
+    Other_Faults       0.73      0.76      0.74       143
+          Pastry       0.59      0.55      0.57        29
           Stains       0.92      0.92      0.92        13
-       Z_Scratch       0.97      0.93      0.95        41
+       Z_Scratch       0.97      0.95      0.96        41
+    
+        accuracy                           0.78       389
+       macro avg       0.78      0.78      0.78       389
+    weighted avg       0.78      0.78      0.78       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 44| 290| 27| 28| 85.86% | 61.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 61.11% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.48% | 61.54% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.52%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 78| 302| 4| 5| 97.69% | 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 93.98% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 94.55% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 108| 207| 39| 35| 80.98% | 73.47% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 84.15% | 74.48% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 15.85%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 349| 11| 13| 93.83% | 59.26% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 96.94% | 57.14% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 3.06%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 347| 1| 2| 99.23% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 96.30% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-25-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9705
+    
+    Cross-Validation-XGBoost-Classifier-with-25-top-features-at-learning_rate-0.05 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.65      0.64      0.64        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.96      0.96        83
+    Other_Faults       0.76      0.77      0.76       143
+          Pastry       0.63      0.59      0.61        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.95      0.96        41
     
         accuracy                           0.80       389
-       macro avg       0.82      0.81      0.81       389
+       macro avg       0.79      0.80      0.79       389
     weighted avg       0.80      0.80      0.80       389
     
 
 
 
-#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-25-top-features-at-learning_rate-0.05
 |Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
 | :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 49| 291| 26| 23| 87.40% | 65.33% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 68.06% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.80% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.20%|
-|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 380| 1| 2| 99.23% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.74% | 80.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.26%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 46| 292| 25| 26| 86.89% | 64.79% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 63.89% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 92.11% | 64.34% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 7.89%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 80| 302| 4| 3| 98.20% | 95.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 96.39% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.81% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 110| 211| 35| 33| 82.52% | 75.86% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 76.92% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 76.39% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 350| 10| 12| 94.34% | 62.96% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.22% | 60.71% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.78%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 347| 1| 2| 99.23% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 96.30% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-24-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9709
+    
+    Cross-Validation-XGBoost-Classifier-with-24-top-features-at-learning_rate-0.05 Accuracy: 0.7892030848329049
+                  precision    recall  f1-score   support
+    
+           Bumps       0.63      0.62      0.63        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.74      0.78      0.76       143
+          Pastry       0.62      0.52      0.57        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       1.00      0.95      0.97        41
+    
+        accuracy                           0.79       389
+       macro avg       0.79      0.78      0.79       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-24-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 45| 291| 26| 27| 86.38% | 63.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 62.50% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.80% | 62.94% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.20%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
 |<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
-|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 108| 211| 35| 35| 82.01% | 75.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 111| 207| 39| 32| 81.75% | 74.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 77.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 84.15% | 75.77% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 15.85%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 15| 351| 9| 14| 94.09% | 62.50% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 51.72% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 56.60% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 348| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 100.00% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-23-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9710
+    
+    Cross-Validation-XGBoost-Classifier-with-23-top-features-at-learning_rate-0.05 Accuracy: 0.7866323907455013
+                  precision    recall  f1-score   support
+    
+           Bumps       0.63      0.65      0.64        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.62      0.55      0.58        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.95      0.96        41
+    
+        accuracy                           0.79       389
+       macro avg       0.79      0.79      0.79       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-23-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 47| 289| 28| 25| 86.38% | 62.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 65.28% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.17% | 63.95% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.83%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 210| 36| 36| 81.49% | 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.37% | 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.63%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 350| 10| 13| 94.09% | 61.54% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.22% | 58.18% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.78%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 347| 1| 2| 99.23% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 96.30% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-22-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9703
+    
+    Cross-Validation-XGBoost-Classifier-with-22-top-features-at-learning_rate-0.05 Accuracy: 0.794344473007712
+                  precision    recall  f1-score   support
+    
+           Bumps       0.65      0.67      0.66        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.77      0.76       143
+          Pastry       0.60      0.52      0.56        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       1.00      0.95      0.97        41
+    
+        accuracy                           0.79       389
+       macro avg       0.79      0.79      0.79       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-22-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 48| 291| 26| 24| 87.15% | 64.86% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.80% | 65.75% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.20%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 110| 210| 36| 33| 82.26% | 75.34% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 76.92% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.37% | 76.12% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.63%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 15| 350| 10| 14| 93.83% | 60.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 51.72% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.22% | 55.56% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.78%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 348| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 100.00% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-21-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9707
+    
+    Cross-Validation-XGBoost-Classifier-with-21-top-features-at-learning_rate-0.05 Accuracy: 0.7892030848329049
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.61      0.62        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.74      0.78      0.76       143
+          Pastry       0.64      0.55      0.59        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.95      0.96        41
+    
+        accuracy                           0.79       389
+       macro avg       0.79      0.79      0.79       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-21-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 44| 292| 25| 28| 86.38% | 63.77% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 61.11% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 92.11% | 62.41% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 7.89%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 111| 207| 39| 32| 81.75% | 74.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 77.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 84.15% | 75.77% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 15.85%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 351| 9| 13| 94.34% | 64.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 59.26% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 347| 1| 2| 99.23% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 96.30% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-20-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9659
+    
+    Cross-Validation-XGBoost-Classifier-with-20-top-features-at-learning_rate-0.05 Accuracy: 0.7866323907455013
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.67      0.65        72
+       Dirtiness       0.62      0.62      0.62         8
+       K_Scratch       0.95      0.94      0.95        83
+    Other_Faults       0.74      0.73      0.74       143
+          Pastry       0.64      0.62      0.63        29
+          Stains       0.86      0.92      0.89        13
+       Z_Scratch       0.98      0.98      0.98        41
+    
+        accuracy                           0.79       389
+       macro avg       0.78      0.78      0.78       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-20-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 48| 290| 27| 24| 86.89% | 64.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.48% | 65.31% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.52%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 5| 378| 3| 3| 98.46% | 62.50% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 62.50% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 62.50% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 78| 302| 4| 5| 97.69% | 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 93.98% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 94.55% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 105| 210| 36| 38| 80.98% | 74.47% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 73.43% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.37% | 73.94% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.63%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 18| 350| 10| 11| 94.60% | 64.29% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 62.07% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.22% | 63.16% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.78%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 374| 2| 1| 99.23% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.47% | 88.89% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.53%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 40| 347| 1| 1| 99.49% | 97.56% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 97.56% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 97.56% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+```python
+# Initialize Multiples top_features:
+arr_top_features = [26]
+arr_learning_rate = [0.04,0.05,0.06,0.07,0.08,0.09]
+```
+
+
+```python
+# Train and evaluate using different amounts of top features
+for top_features in reversed(arr_top_features):
+    for learning_rate in reversed(arr_learning_rate):
+        # Initializyng model name use in the reports
+        model_name=f"Cross-Validation-XGBoost-Classifier-with-{top_features}-top-features-at-learning_rate-{learning_rate}"
+        # Build markdown out-put
+        md_tr_output = f"""#### Train-and-Evaluate-{model_name}"""
+        display(Markdown(md_tr_output))
+        cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train, X_test,y_train, y_test, top_features,learning_rate)
+        # Print Reports
+        getResultReport(y_test,cv_xg_y_pred,model_name)
+        # Build Confussion Matrix Analysis Table
+        build_cm_table(y_test, cv_xg_y_pred,model_name)
+        # Generate Dashboard
+        # getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
+    
+```
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.09
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9688
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.09 Accuracy: 0.794344473007712
+                  precision    recall  f1-score   support
+    
+           Bumps       0.63      0.65      0.64        72
+       Dirtiness       0.75      0.75      0.75         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.77      0.76       143
+          Pastry       0.67      0.55      0.60        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       1.00      0.95      0.97        41
+    
+        accuracy                           0.79       389
+       macro avg       0.81      0.79      0.80       389
+    weighted avg       0.80      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.09
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 47| 289| 28| 25| 86.38% | 62.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 65.28% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.17% | 63.95% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.83%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 379| 2| 2| 98.97% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.48% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.52%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 110| 209| 37| 33| 82.01% | 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 76.92% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 84.96% | 75.86% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 15.04%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 352| 8| 13| 94.60% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.78% | 60.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.22%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 348| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 100.00% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9693
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.07
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9700
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.07 Accuracy: 0.8020565552699229
+                  precision    recall  f1-score   support
+    
+           Bumps       0.65      0.67      0.66        72
+       Dirtiness       0.75      0.75      0.75         8
+       K_Scratch       0.95      0.96      0.96        83
+    Other_Faults       0.77      0.76      0.77       143
+          Pastry       0.63      0.66      0.64        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.93      0.95        41
+    
+        accuracy                           0.80       389
+       macro avg       0.81      0.81      0.81       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.07
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 48| 291| 26| 24| 87.15% | 64.86% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.80% | 65.75% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.20%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 379| 2| 2| 98.97% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.48% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.52%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 80| 302| 4| 3| 98.20% | 95.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 96.39% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.81% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 109| 214| 32| 34| 83.03% | 77.30% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 76.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 86.99% | 76.76% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 13.01%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 19| 349| 11| 10| 94.60% | 63.33% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 65.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 96.94% | 64.41% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 3.06%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 38| 347| 1| 3| 98.97% | 97.44% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.68% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 95.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.06
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9697
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.06 Accuracy: 0.7892030848329049
+                  precision    recall  f1-score   support
+    
+           Bumps       0.62      0.64      0.63        72
+       Dirtiness       0.75      0.75      0.75         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.66      0.66      0.66        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.93      0.95        41
+    
+        accuracy                           0.79       389
+       macro avg       0.80      0.80      0.80       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.06
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 46| 289| 28| 26| 86.12% | 62.16% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 63.89% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.17% | 63.01% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.83%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 379| 2| 2| 98.97% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.48% | 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.52%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 210| 36| 36| 81.49% | 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.37% | 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.63%|
 |<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 19| 350| 10| 10| 94.86% | 65.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 65.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.22% | 65.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.78%|
 |<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
 |<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 38| 347| 1| 3| 98.97% | 97.44% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.68% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 95.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
 
 
-    Best iteration: 269
-    Best validation score: 0.4307
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9701
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05 Accuracy: 0.7789203084832905
+                  precision    recall  f1-score   support
+    
+           Bumps       0.62      0.61      0.62        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.94      0.95        83
+    Other_Faults       0.73      0.76      0.74       143
+          Pastry       0.59      0.55      0.57        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.95      0.96        41
+    
+        accuracy                           0.78       389
+       macro avg       0.78      0.78      0.78       389
+    weighted avg       0.78      0.78      0.78       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.05
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 44| 290| 27| 28| 85.86% | 61.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 61.11% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.48% | 61.54% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.52%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 78| 302| 4| 5| 97.69% | 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 93.98% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 94.55% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 108| 207| 39| 35| 80.98% | 73.47% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.52% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 84.15% | 74.48% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 15.85%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 349| 11| 13| 93.83% | 59.26% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 96.94% | 57.14% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 3.06%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 39| 347| 1| 2| 99.23% | 97.50% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 96.30% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.04
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9705
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.04 Accuracy: 0.7866323907455013
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.65      0.64        72
+       Dirtiness       0.67      0.75      0.71         8
+       K_Scratch       0.95      0.94      0.95        83
+    Other_Faults       0.75      0.76      0.76       143
+          Pastry       0.59      0.55      0.57        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.93      0.95        41
+    
+        accuracy                           0.79       389
+       macro avg       0.78      0.79      0.79       389
+    weighted avg       0.79      0.79      0.79       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.04
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 47| 290| 27| 25| 86.63% | 63.51% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 65.28% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 91.48% | 64.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 8.52%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 378| 3| 2| 98.71% | 66.67% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 99.21% | 70.59% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 0.79%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 78| 302| 4| 5| 97.69% | 95.12% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 93.98% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 94.55% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 109| 210| 36| 34| 82.01% | 75.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 76.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.37% | 75.69% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.63%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 16| 349| 11| 13| 93.83% | 59.26% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 55.17% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 96.94% | 57.14% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 3.06%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 38| 347| 1| 3| 98.97% | 97.44% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.68% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 95.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+```python
+# # Initialize Multiples top_features:
+arr_top_features = [26]
+learning_rate = 0.08
+arr_cv_n_splits=[3,5,7,9]
+```
+
+
+```python
+# Train and evaluate using different amounts of top features
+for top_features in reversed(arr_top_features):
+    for cv_n_splits in reversed(arr_cv_n_splits):
+        # Initializyng model name use in the reports
+        model_name=f"Cross-Validation-XGBoost-Classifier-with-{top_features}-top-features-at-learning_rate-{learning_rate}-kfolds-{cv_n_splits}"
+        # Build markdown out-put
+        md_tr_output = f"""#### Train-and-Evaluate-{model_name}"""
+        display(Markdown(md_tr_output))
+        cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train, X_test,y_train, y_test, top_features,learning_rate,cv_n_splits)
+        # Print Reports
+        getResultReport(y_test,cv_xg_y_pred,model_name)
+        # Build Confussion Matrix Analysis Table
+        build_cm_table(y_test, cv_xg_y_pred,model_name)
+        # Generate Dashboard
+        # getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
+   
+```
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-9
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9714
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-9 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-9
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-7
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9711
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-7 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-7
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9693
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-3
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9655
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-3 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-3
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+
+```python
+# # Initialize Multiples top_features:
+arr_top_features = [26]
+learning_rate = 0.08
+arr_cv_n_splits=[5]
+```
+
+
+```python
+# Train and evaluate using different amounts of top features
+for top_features in reversed(arr_top_features):
+    for cv_n_splits in reversed(arr_cv_n_splits):
+        # Initializyng model name use in the reports
+        model_name=f"Cross-Validation-XGBoost-Classifier-with-{top_features}-top-features-at-learning_rate-{learning_rate}-kfolds-{cv_n_splits}"
+        # Build markdown out-put
+        md_tr_output = f"""#### Train-and-Evaluate-{model_name}"""
+        display(Markdown(md_tr_output))
+        cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,cv_xg_y_pred  = train_and_evaluate_xgb(X_train, X_test,y_train, y_test, top_features,learning_rate,cv_n_splits)
+        # Print Reports
+        getResultReport(y_test,cv_xg_y_pred,model_name)
+        # Build Confussion Matrix Analysis Table
+        build_cm_table(y_test, cv_xg_y_pred,model_name)
+        # Generate Dashboard
+        getResultDashboard(cv_xgb_model,cv_xgb_importance_df,cv_xgb_y_score,X_train,y_test,cv_xg_y_pred,model_name)
+
+```
+
+
+#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5
+
+
+    Train CV Mean ROC-AUC (OvR): 0.9693
+    
+    Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5 Accuracy: 0.7969151670951157
+                  precision    recall  f1-score   support
+    
+           Bumps       0.64      0.72      0.68        72
+       Dirtiness       1.00      0.75      0.86         8
+       K_Scratch       0.95      0.95      0.95        83
+    Other_Faults       0.75      0.75      0.75       143
+          Pastry       0.65      0.59      0.62        29
+          Stains       0.92      0.92      0.92        13
+       Z_Scratch       0.97      0.90      0.94        41
+    
+        accuracy                           0.80       389
+       macro avg       0.84      0.80      0.82       389
+    weighted avg       0.80      0.80      0.80       389
+    
+
+
+
+#### Table: Confusion Matrix Analysis - Model: Cross-Validation-XGBoost-Classifier-with-26-top-features-at-learning_rate-0.08-kfolds-5
+|Class | True Positive (TP)| True Negative (TN) | False Positive (FP) |False Negative (FN) | Accuracy | Precision | Recall (Sensitivity / TPR)|Specificity (TNR)|F1 Score |False Positive Rate (FPR)|
+| :---                     | :---              | :---               | :---                | :---               | :---     | :---      | :---                      |:---             | :---    | :--- |
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Bumps</span> | 52| 288| 29| 20| 87.40% | 64.20% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 72.22% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 90.85% | 67.97% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 9.15%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Dirtiness</span> | 6| 381| 0| 2| 99.49% | 100.00% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 75.00% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 100.00% | 85.71% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.00%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">K_Scratch</span> | 79| 302| 4| 4| 97.94% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 98.69% | 95.18% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 1.31%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Other_Faults</span> | 107| 211| 35| 36| 81.75% | 75.35% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 74.83% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 85.77% | 75.09% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 14.23%|
+|<span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Pastry</span> | 17| 351| 9| 12| 94.60% | 65.38% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span>| 58.62% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 97.50% | 61.82% <span style="background-color: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Medium</span> | 2.50%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Stains</span> | 12| 375| 1| 1| 99.49% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.73% | 92.31% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.27%|
+|<span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Z_Scratch</span> | 37| 347| 1| 4| 98.71% | 97.37% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span>| 90.24% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 99.71% | 93.67% <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">High</span> | 0.29%|
+
+
+    Best iteration: 122
+    Best validation score: 0.4257
 
 
 
     
-![png](output_68_9.png)
+![png](output_74_4.png)
     
-
-
-
-#### Train-and-Evaluate-Cross-Validation-XGBoost-Classifier-with-25-top-features
 
 
 > #### Analysis: XGBoost Classifier
 >
-> The XGBoost Classifier achieved the strongest overall performance on the Steel Plates Faults dataset across accuracy, precision, recall, and F1-score. To examine how feature selection affects performance, the model was trained and evaluated across eight iterations—starting with all 27 features in $X.columns$ and reducing the count by one feature per run down to the top 20 features.
+> The **XGBoost Classifier** achieved the strongest overall performance on the Steel Plates Faults dataset across accuracy, precision, recall, and F1-score. To examine how feature selection affects performance, the model was trained and evaluated across eight iterations—starting with all 27 features in X.columns and reducing the count by one feature per run down to the top 20 features (using a baseline learning rate of 0.05). Additional training and evaluation runs were then performed using the best-performing subset (26 features) to test learning rates from 0.04 to 0.09.
 > 
-> **Results**
-> - Top Features **27**: Precision 0.80 / Recall 0.79 / F1-score 0.80
-> - <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Top Features **26**: Precision 0.82 / Recall 0.81 / F1-score 0.81</span>
-> - Top Features **25**: Precision 0.79 / Recall 0.80 / F1-score 0.79
-> - Top Features **24**: Precision 0.79 / Recall 0.78 / F1-score 0.79
-> - Top Features **23**: Precision 0.79 / Recall 0.79 / F1-score 0.79
-> - Top Features **22**: Precision 0.79 / Recall 0.79 / F1-score 0.79
-> - Top Features **21**: Precision 0.81 / Recall 0.79 / F1-score 0.80
-> - Top Features **20**: Precision 0.81 / Recall 0.79 / F1-score 0.80
->   
-> Using the best configuration (Top 26 Features), XGBoost outperformed every other model on the confusion matrix metrics, achieving F1-scores of 95.18% for K_Scratch, 95.00% for Z_Scratch, 92.31% for Stains, 80.00% for Dirtiness, 75.52% for Other_Faults, 66.67% for Bumps, and 65.52% for Pastry.
+> **Results Test Size 33%**
+> - Top Features **27**: Accuracy 0.8081 / Precision 0.82 / Recall 0.81 / F1-score 0.82
+> - <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Top Features **26**: Accuracy 0.8065 / Precision 0.82 / Recall 0.82 / F1-score 0.82</span>
+>   -   Learning Rates **0.09**: Accuracy 0.8065 / Precision 0.82 / Recall 0.80 / F1-score 0.81
+>   -   Learning Rates **0.08**: Accuracy 0.8081 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+>   -   <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Learning Rates **0.07**: Accuracy 0.8050 / Precision 0.83 / Recall 0.82 / F1-score 0.82</span>
+>   -   Learning Rates **0.06**: Accuracy 0.8112 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+>   -   Learning Rates **0.05**: Accuracy 0.8065 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+>   -   Learning Rates **0.04**: Accuracy 0.8081 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+> - Top Features **25**: Accuracy 0.8159 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+> - Top Features **24**: Accuracy 0.8143 / Precision 0.82 / Recall 0.82 / F1-score 0.82
+> - Top Features **23**: Accuracy 0.8112 / Precision 0.82 / Recall 0.81 / F1-score 0.82
+> - Top Features **22**: Accuracy 0.8003 / Precision 0.80 / Recall 0.80 / F1-score 0.80
+> - Top Features **21**: Accuracy 0.7956 / Precision 0.79 / Recall 0.78 / F1-score 0.79
+> - Top Features **20**: Accuracy 0.7925 / Precision 0.79 / Recall 0.79 / F1-score 0.79
+> 
+> **Results Test Size 20%**
+> - Top Features **27**: Accuracy 0.7867 / Precision 0.80 / Recall 0.79 / F1-score 0.80
+> - <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Top Features **26**: Accuracy 0.7789 / Precision 0.82 / Recall 0.81 / F1-score 0.81</span>
+>   -   Learning Rates **0.09**: Accuracy 0.7943 / Precision 0.81 / Recall 0.79 / F1-score 0.80
+>   -   <span style="background-color: #d4edda; color: #155724; padding: 2px 8px; border-radius: 10px; font-weight: bold;">Learning Rates **0.08**: Accuracy 0.7969 / Precision  0.84 / Recall 0.80 / F1-score 0.82</span>
+>   -   Learning Rates **0.07**: Accuracy 0.8021 / Precision 0.81 / Recall 0.81 / F1-score 0.81
+>   -   Learning Rates **0.06**: Accuracy 0.7892 / Precision 0.80 / Recall 0.80 / F1-score 0.80
+>   -   Learning Rates **0.05**: Accuracy 0.7789 / Precision 0.78 / Recall 0.78 / F1-score 0.78
+>   -   Learning Rates **0.04**: Accuracy 0.7866 / Precision 0.78 / Recall 0.79 / F1-score 0.79  
+> - Top Features **25**: Accuracy 0.7969 / Precision 0.79 / Recall 0.80 / F1-score 0.79
+> - Top Features **24**: Accuracy 0.7892 / Precision 0.79 / Recall 0.78 / F1-score 0.79
+> - Top Features **23**: Accuracy 0.7866 / Precision 0.79 / Recall 0.79 / F1-score 0.79
+> - Top Features **22**: Accuracy 0.7943 / Precision 0.79 / Recall 0.79 / F1-score 0.79
+> - Top Features **21**: Accuracy 0.7892 / Precision 0.81 / Recall 0.79 / F1-score 0.80
+> - Top Features **20**: Accuracy 0.7866 / Precision 0.81 / Recall 0.79 / F1-score 0.80
+>  
+
+> Using the best configuration (Top 26 Features at a 0.07 learning rate & test size = 33% ), XGBoost outperformed every other model on the confusion matrix metrics, achieving F1-scores of 95.18% for K_Scratch, 94.87% for Z_Scratch, 92.31% for Stains, 85.71% for Dirtiness, 76.39% for Other_Faults, 66.67% for Bumps, and 64.41% for Pastry.
 >
-> vs. Gaussian Naive Bayes: XGBoost delivered dramatically higher F1-scores across all defect types, most notably on Dirtiness (80.00% vs. 37.04%), Other_Faults (75.52% vs. 46.45%), and Pastry (65.52% vs. 45.78%).
+> - vs. **Gaussian Naive Bayes**: XGBoost delivered dramatically higher F1-scores across all defect types, most notably on Dirtiness (85.71% vs. 37.04%), Other_Faults (76.39% vs. 46.45%), and Pastry (64.41% vs. 45.78%).
+> - vs. **Decision Tree**: Unlike the Decision Tree—which failed to detect any Dirtiness or Pastry cases (0.00% F1)—XGBoost reliably classified all seven defect categories.
+> - vs. **Random Forest**: XGBoost improved F1-scores across nearly every class, including Dirtiness (85.71% vs. 61.54%), Pastry (64.41% vs. 40.00%), Bumps (66.67% vs. 60.00%), Z_Scratch (94.87% vs. 88.61%), Other_Faults (76.39% vs. 71.25%), and K_Scratch (95.18% vs. 93.75%), while matching Stains (92.31%).
+> - vs. **Logistic Regression**: XGBoost outperformed Logistic Regression in every single category, including Dirtiness (85.71% vs. 57.14%), Z_Scratch (94.87% vs. 83.33%), Pastry (64.41% vs. 59.02%), Bumps (66.67% vs. 61.54%), Other_Faults (76.39% vs. 71.38%), and K_Scratch (95.18% vs. 93.41%), while matching Stains (92.31%).
 >
-> vs. Decision Tree: Unlike the Decision Tree—which failed to detect any Dirtiness or Pastry cases (0.00% F1)—XGBoost reliably classified all seven defect categories.
->
-> vs. Random Forest: XGBoost improved F1-scores across nearly every class, including Pastry (65.52% vs. 40.00%), Dirtiness (80.00% vs. 61.54%), Bumps (66.67% vs. 60.00%), Z_Scratch (95.00% vs. 88.61%), Other_Faults (75.52% vs. 71.25%), and K_Scratch (95.18% vs. 93.75%), while matching Stains (92.31%).
->
-> vs. Logistic Regression: XGBoost outperformed Logistic Regression in every single category, including Dirtiness (80.00% vs. 57.14%), Z_Scratch (95.00% vs. 83.33%), Pastry (65.52% vs. 59.02%), Bumps (66.67% vs. 61.54%), Other_Faults (75.52% vs. 71.38%), and K_Scratch (95.18% vs. 93.41%), while matching Stains (92.31%).
->
-> Overall, XGBoost with 26 selected features was the most accurate and balanced classifier, followed by Logistic Regression and Random Forest, while Gaussian Naive Bayes and Decision Tree trailed behind.
+> Overall, XGBoost with 26 selected features and a 0.08 learning rate was the most accurate and balanced classifier, followed by Logistic Regression and Random Forest, while Gaussian Naive Bayes and Decision Tree trailed behind.
 
 
 ```python
